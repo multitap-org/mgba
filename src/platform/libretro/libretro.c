@@ -27,6 +27,9 @@
 #include <mgba-util/vfs.h>
 
 #include "libretro_core_options.h"
+#include "link_gb.h"
+#include "link_gba.h"
+#include "link_port.h"
 
 #define GB_SAMPLES 512
 /* An alpha factor of 1/180 is *somewhat* equivalent
@@ -67,6 +70,28 @@ static int32_t _readGyroZ(struct mRotationSource* source);
 
 static struct mCore* core;
 static mColor* outputBuffer = NULL;
+
+/* The link cable (link_port.h). The frontend gives the interface per core
+ * instance, so like the rest of this file it lives in statics: one console
+ * per instance. */
+static struct retro_link_interface linkInterface;
+static struct LinkPort linkPort;
+static struct GBALinkSIO linkGba;
+static struct GBLinkSIO linkGb;
+static bool linkAttached = false;
+/* The last video frame that finished: with the cable attached, retro_run
+ * ends by emulated time, not on a vblank. */
+static mColor* linkVideo = NULL;
+static struct mCoreCallbacks linkCallbacks;
+
+static const struct retro_link_port_info linkPortGba = {
+	0, "gba-sio", "Link cable", GBA_ARM7TDMI_FREQUENCY, MAX_GBAS, 0, 0
+};
+static const struct retro_link_port_info* const linkPortsGba[] = { &linkPortGba, NULL };
+static const struct retro_link_port_info linkPortGb = {
+	0, "gb-sio", "Link cable", 8388608, 2, 0, 0
+};
+static const struct retro_link_port_info* const linkPortsGb[] = { &linkPortGb, NULL };
 static int16_t *audioSampleBuffer = NULL;
 static size_t audioSampleBufferSize;
 static float audioSamplesPerFrameAvg;
@@ -612,10 +637,14 @@ void retro_run(void) {
 		}
 	}
 
-	core->runFrame(core);
+	if (linkAttached) {
+		LinkPortRunFrame(&linkPort, core);
+	} else {
+		core->runFrame(core);
+	}
 	unsigned width, height;
 	core->currentVideoSize(core, &width, &height);
-	videoCallback(outputBuffer, width, height, BYTES_PER_PIXEL * 256);
+	videoCallback(linkAttached ? linkVideo : outputBuffer, width, height, BYTES_PER_PIXEL * 256);
 
 #ifdef M_CORE_GBA
 	if (core->platform(core) == mPLATFORM_GBA) {
@@ -647,6 +676,82 @@ void retro_run(void) {
 		}
 	}
 #endif
+}
+
+static void _linkFrameEnded(void* context) {
+	UNUSED(context);
+	memcpy(linkVideo, outputBuffer, VIDEO_BUFF_SIZE);
+}
+
+/* At load, once the console is reset: a frontend that hosts a link bus gets
+ * the console's serial port on it. */
+static void _linkAttach(void) {
+	struct LinkPortProtocol protocol;
+	linkAttached = false;
+#ifdef M_CORE_GBA
+	if (core->platform(core) == mPLATFORM_GBA) {
+		struct GBA* gba = core->board;
+		if (!LinkPortGetInterface(environCallback, &linkInterface, linkPortsGba)) {
+			return;
+		}
+		GBALinkSIOCreate(&linkGba, &linkPort);
+		GBALinkSIOProtocol(&linkGba, &protocol);
+		if (!LinkPortAttach(&linkPort, &linkInterface, linkPortGba.port, linkPortGba.protocol_id,
+		                    linkPortGba.clock_rate, core->frameCycles(core), core->timing, &protocol)) {
+			return;
+		}
+		GBASIOSetDriver(&gba->sio, &linkGba.d);
+		linkAttached = true;
+	}
+#endif
+#ifdef M_CORE_GB
+	if (core->platform(core) == mPLATFORM_GB) {
+		struct GB* gb = core->board;
+		/* A Super Game Boy runs at another clock and has no link port. */
+		if (gb->model & GB_MODEL_SGB) {
+			return;
+		}
+		if (!LinkPortGetInterface(environCallback, &linkInterface, linkPortsGb)) {
+			return;
+		}
+		GBLinkSIOCreate(&linkGb, &linkPort, (gb->model & GB_MODEL_CGB) != 0);
+		GBLinkSIOProtocol(&linkGb, &protocol);
+		if (!LinkPortAttach(&linkPort, &linkInterface, linkPortGb.port, linkPortGb.protocol_id,
+		                    linkPortGb.clock_rate, core->frameCycles(core), core->timing, &protocol)) {
+			return;
+		}
+		GBSIOSetDriver(&gb->sio, &linkGb.d);
+		linkAttached = true;
+	}
+#endif
+	if (!linkAttached) {
+		return;
+	}
+	linkVideo = malloc(VIDEO_BUFF_SIZE);
+	memset(linkVideo, 0xFF, VIDEO_BUFF_SIZE);
+	memset(&linkCallbacks, 0, sizeof(linkCallbacks));
+	linkCallbacks.videoFrameEnded = _linkFrameEnded;
+	core->addCoreCallbacks(core, &linkCallbacks);
+}
+
+static void _linkDetach(void) {
+	if (!linkAttached) {
+		return;
+	}
+#ifdef M_CORE_GBA
+	if (core->platform(core) == mPLATFORM_GBA) {
+		GBASIOSetDriver(&((struct GBA*) core->board)->sio, NULL);
+	}
+#endif
+#ifdef M_CORE_GB
+	if (core->platform(core) == mPLATFORM_GB) {
+		GBSIOSetDriver(&((struct GB*) core->board)->sio, NULL);
+	}
+#endif
+	LinkPortDetach(&linkPort);
+	free(linkVideo);
+	linkVideo = NULL;
+	linkAttached = false;
 }
 
 static void _setupMaps(struct mCore* core) {
@@ -838,6 +943,9 @@ static void _setupMaps(struct mCore* core) {
 
 void retro_reset(void) {
 	core->reset(core);
+	if (linkAttached) {
+		LinkPortReanchor(&linkPort);
+	}
 	mRumbleIntegratorReset(&rumble);
 	_setupMaps(core);
 }
@@ -990,6 +1098,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 
 	core->reset(core);
 	_setupMaps(core);
+	_linkAttach();
 
 	return true;
 }
@@ -998,6 +1107,7 @@ void retro_unload_game(void) {
 	if (!core) {
 		return;
 	}
+	_linkDetach();
 	mCoreConfigDeinit(&core->config);
 	core->deinit(core);
 	mappedMemoryFree(data, dataSize);
@@ -1042,6 +1152,9 @@ bool retro_unserialize(const void* data, size_t size) {
 	struct VFile* vfm = VFileFromConstMemory(data, size);
 	bool success = mCoreLoadStateNamed(core, vfm, SAVESTATE_RTC);
 	vfm->close(vfm);
+	if (linkAttached) {
+		LinkPortReanchor(&linkPort);
+	}
 	return success;
 }
 
