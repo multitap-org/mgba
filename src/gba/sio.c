@@ -177,6 +177,17 @@ void GBASIOWriteSIOCNT(struct GBASIO* sio, uint16_t value) {
 
 	switch (sio->mode) {
 	case GBA_SIO_MULTI:
+		/* hanbang 1.4: the parent writing Start=0 while its transfer is still
+		 * running stops it (no completion, no IRQ). MultiSio's init writes
+		 * SIOCNT=0x2000 exactly for this; without it a transfer begun by the
+		 * previous protocol finished later and fired a stale IRQ into the
+		 * freshly initialized library (Four Swords title: host first = hang). */
+		if (!id && connected && GBASIOMultiplayerIsBusy(sio->siocnt) && !GBASIOMultiplayerIsBusy(value)
+		    && mTimingIsScheduled(&sio->p->timing, &sio->completeEvent)) {
+			mTimingDeschedule(&sio->p->timing, &sio->completeEvent);
+			sio->siocnt = GBASIOMultiplayerClearBusy(sio->siocnt);
+			sio->rcnt = GBASIORegisterRCNTFillSc(sio->rcnt);
+		}
 		value &= 0xFF83;
 		value = GBASIOMultiplayerSetSlave(value, id || !connected);
 		value = GBASIOMultiplayerSetId(value, id);

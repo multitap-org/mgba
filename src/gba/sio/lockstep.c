@@ -898,11 +898,13 @@ static void _setData(struct GBASIOLockstepCoordinator* coordinator, uint32_t id,
 void _setReady(struct GBASIOLockstepCoordinator* coordinator, struct GBASIOLockstepPlayer* activePlayer, int playerId, enum GBASIOMode mode) {
 	mASSERT_DEBUG(playerId >= 0 && playerId < MAX_GBAS);
 	activePlayer->otherModes[playerId] = mode;
+	/* hanbang 1.4: SD is a shared line that idles high; a cabled unit that is
+	 * not in multiplayer mode (title/menu: GPIO inputs or normal mode) does not
+	 * pull it low. Requiring every partner to already be in multiplayer mode
+	 * made the parent miss its one-time role check (Nintendo MultiSio: SD=1 &&
+	 * SI=0 -> parent) whenever it entered the link menu first. */
+	UNUSED(coordinator);
 	bool ready = true;
-	int i;
-	for (i = 0; ready && i < coordinator->nAttached; ++i) {
-		ready = activePlayer->otherModes[i] == activePlayer->mode;
-	}
 	if (activePlayer->mode == GBA_SIO_MULTI) {
 		struct GBASIO* sio = activePlayer->driver->d.p;
 		sio->siocnt = GBASIOMultiplayerSetReady(sio->siocnt, ready);
