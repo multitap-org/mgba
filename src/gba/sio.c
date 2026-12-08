@@ -163,6 +163,7 @@ void GBASIOWriteSIOCNT(struct GBASIO* sio, uint16_t value) {
 	int id = 0;
 	int connected = 0;
 	bool handled = false;
+	bool start = false;
 	if (sio->driver) {
 		handled = sio->driver->handlesMode(sio->driver, sio->mode);
 		if (handled) {
@@ -197,9 +198,11 @@ void GBASIOWriteSIOCNT(struct GBASIO* sio, uint16_t value) {
 				sio->p->memory.io[GBA_REG(SIOMULTI2)] = 0xFFFF;
 				sio->p->memory.io[GBA_REG(SIOMULTI3)] = 0xFFFF;
 				sio->rcnt = GBASIORegisterRCNTClearSc(sio->rcnt);
-				_startTransfer(sio);
+				start = true;
 			} else {
-				// TODO
+				// In MULTI a child's busy bit is driven by the parent's
+				// clock, not by writes to its own SIOCNT.
+				value = GBASIOMultiplayerClearBusy(value);
 			}
 		}
 		break;
@@ -210,8 +213,11 @@ void GBASIOWriteSIOCNT(struct GBASIO* sio, uint16_t value) {
 		if (GBASIONormalGetSc(value)) {
 			sio->rcnt = GBASIORegisterRCNTFillSc(sio->rcnt);
 		}
-		if (GBASIONormalIsStart(value) && !GBASIONormalIsStart(sio->siocnt)) {
-			_startTransfer(sio);
+		if (GBASIONormalIsStart(value) && !GBASIONormalIsStart(sio->siocnt)
+		    && GBASIONormalGetSc(value)) {
+			// An external-clock start only arms the shifter. Without
+			// an incoming clock it must remain busy, with no SIO IRQ.
+			start = true;
 		}
 		break;
 	default:
@@ -236,6 +242,11 @@ void GBASIOWriteSIOCNT(struct GBASIO* sio, uint16_t value) {
 		}
 	}
 	sio->siocnt = value;
+	if (start) {
+		// The driver and the completion timer must use this write's
+		// baud/clock selection, including a mode-and-start write.
+		_startTransfer(sio);
+	}
 }
 
 uint16_t GBASIOWriteRegister(struct GBASIO* sio, uint32_t address, uint16_t value) {

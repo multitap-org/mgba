@@ -920,6 +920,7 @@ void _enqueueEvent(struct GBASIOLockstepCoordinator* coordinator, const struct G
 }
 
 void _lockstepEvent(struct mTiming* timing, void* context, uint32_t cyclesLate) {
+	UNUSED(cyclesLate);
 	struct GBASIOLockstepDriver* lockstep = context;
 	struct GBASIOLockstepCoordinator* coordinator = lockstep->coordinator;
 	MutexLock(&coordinator->mutex);
@@ -994,11 +995,31 @@ void _lockstepEvent(struct mTiming* timing, void* context, uint32_t cyclesLate) 
 				mLOG(GBA_SIO, DEBUG, "Discarding stale transfer start from timestamp %X", event->timestamp);
 				break;
 			}
-			_setData(coordinator, player->playerId, sio);
-			nextEvent = _cycleDiff(event->finishCycle, GBASIOLockstepTime(player)) - cyclesLate;
-			player->driver->d.p->siocnt |= 0x80;
-			mTimingDeschedule(&sio->p->timing, &sio->completeEvent);
-			mTimingSchedule(&sio->p->timing, &sio->completeEvent, nextEvent);
+			// Attachment alone does not connect a shifter. A unit in
+			// GPIO/another mode must not supply stale data or receive
+			// a phantom completion. Normal mode additionally requires
+			// an armed external-clock receiver.
+			bool participating = player->mode == coordinator->transferMode;
+			if (player->mode == GBA_SIO_NORMAL_8 || player->mode == GBA_SIO_NORMAL_32) {
+				participating = participating && GBASIONormalIsStart(sio->siocnt)
+				                && !GBASIONormalGetSc(sio->siocnt);
+			}
+			if (participating) {
+				_setData(coordinator, player->playerId, sio);
+				// CurrentTime already includes callback lateness. Do not
+				// subtract cyclesLate a second time from an absolute end.
+				nextEvent = _cycleDiff(event->finishCycle, GBASIOLockstepTime(player));
+				sio->siocnt |= 0x80;
+				if (player->mode == GBA_SIO_MULTI) {
+					int i;
+					for (i = 0; i < MAX_GBAS; ++i) {
+						sio->p->memory.io[GBA_REG(SIOMULTI0) + i] = 0xFFFF;
+					}
+					sio->rcnt = GBASIORegisterRCNTClearSc(sio->rcnt);
+				}
+				mTimingDeschedule(&sio->p->timing, &sio->completeEvent);
+				mTimingSchedule(&sio->p->timing, &sio->completeEvent, nextEvent);
+			}
 			GBASIOLockstepCoordinatorAckPlayer(coordinator, player);
 			break;
 		case SIO_EV_MODE_SET:
