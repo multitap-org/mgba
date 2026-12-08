@@ -15,6 +15,7 @@
 #define GB_LINK_FLAG_FAST 2
 #define GB_LINK_FLAG_VERDICT 4
 #define GB_LINK_FLAG_TOOK 8
+#define GB_LINK_FLAG_OFF 16
 #define GB_LINK_NUMBER_MASK 0xFFFFFFu
 
 #define GB_LINK_XFER_NORMAL 8192
@@ -91,6 +92,9 @@ static void _publishState(struct GBLinkSIO* sio, uint8_t sb, uint8_t sc) {
 	}
 	if (GBRegisterSCIsEnable(sc) && !GBRegisterSCIsShiftClock(sc) && !_busy(sio, sc)) {
 		flags |= GB_LINK_FLAG_ARMED;
+	}
+	if (!GBRegisterSCIsEnable(sc)) {
+		flags |= GB_LINK_FLAG_OFF;
 	}
 	out = (flags & GB_LINK_FLAG_ARMED) ? sb : 0xFF;
 	if (sio->published && out == sio->lastSb && flags == sio->lastFlags) {
@@ -171,6 +175,7 @@ static void _applyMessage(void* context, const struct LinkPortMessage* message) 
 	if (data[0] == GB_LINK_STATE) {
 		sio->peerSb = data[2];
 		sio->peerArmed = (data[3] & GB_LINK_FLAG_ARMED) != 0;
+		sio->peerOff = (data[3] & GB_LINK_FLAG_OFF) != 0;
 	} else if (data[0] == GB_LINK_CLOCK) {
 		sio->lastClock = message->tick;
 		sio->clockSeen = true;
@@ -189,6 +194,7 @@ static void _applyMessage(void* context, const struct LinkPortMessage* message) 
 static void _forgetPeer(struct GBLinkSIO* sio) {
 	sio->peerSb = 0xFF;
 	sio->peerArmed = false;
+	sio->peerOff = false;
 	sio->published = false;
 	sio->clockReady = false;
 }
@@ -233,12 +239,13 @@ static uint8_t _writeSC(struct GBSIODriver* driver, uint8_t value) {
 	if (GBRegisterSCIsEnable(value) && GBRegisterSCIsShiftClock(value) && LinkPortOnBus(sio->port) &&
 	    LinkPortCanSend(sio->port)) {
 		/* This console clocks a transfer: mGBA has scheduled its bits, and
-		 * shifts in what the other end had in its register (an open line
-		 * reads 0xFF). */
+		 * shifts in what the other end had in its register. Not armed, the
+		 * peer still drives the line: 0x00 with its port off, 0xFF while it
+		 * clocks a transfer of its own. */
 		/* The verdict, decided here once and sent with the clock: whether
 		 * the peer counts as armed, and the byte taken from it. */
 		bool took = sio->peerArmed;
-		uint8_t taken = took ? sio->peerSb : 0xFF;
+		uint8_t taken = took ? sio->peerSb : (sio->peerOff ? 0x00 : 0xFF);
 		uint8_t flags = GB_LINK_FLAG_VERDICT | (took ? GB_LINK_FLAG_TOOK : 0);
 		sio->fastSeen = sio->cgb && GBRegisterSCIsClockSpeed(value);
 		if (sio->fastSeen) {

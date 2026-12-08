@@ -11,11 +11,15 @@
  * same exchange as Multitap's SameBoy driver. Every message is 8 bytes,
  * broadcast:
  *   STATE (1): byte 2 = SB if ARMED else 0xFF, byte 3 bit 0 = ARMED (SC bit 7
- *              set, external clock, no transfer running). Sent on change.
+ *              set, external clock, no transfer running), byte 3 bit 4 =
+ *              OFF (SC bit 7 clear). Sent on change.
  *   CLOCK (2): byte 2 = the byte the clocking end shifts out, byte 3 bit 1 =
  *              FAST (the Game Boy Color's 262144 Hz rate).
  * The end on the internal clock sends CLOCK as its transfer starts and shifts
- * in the byte of the peer's last STATE. A peer ARMED once its clock reaches
+ * in the byte of the peer's last STATE; a peer there but not ARMED gives 0x00
+ * when OFF (a Game Boy not shifting holds its line low) and 0xFF otherwise,
+ * and only a missing peer is an open line, 0xFF. A driver that never sends
+ * OFF reads as 0xFF. A peer ARMED once its clock reaches
  * the CLOCK's stamp shifts in the CLOCK's byte over the transfer's length
  * (8192 ticks, 256 when FAST); a CLOCK not taken within that is dropped. A
  * tick is mGBA's own Game Boy cycle unit, 8388608 Hz.
@@ -46,6 +50,7 @@ struct GBLinkSIO {
 	/* The peer's serial register, from its last STATE that has landed. */
 	uint8_t peerSb;
 	bool peerArmed;
+	bool peerOff;
 	/* What this console said last, so a game polling SC doesn't flood the
 	 * wire. */
 	uint8_t lastSb;
