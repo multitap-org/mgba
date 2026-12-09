@@ -27,6 +27,7 @@
 #include <mgba-util/vfs.h>
 
 #include "libretro_core_options.h"
+#include "link_direct_gb.h"
 #include "link_gb.h"
 #include "link_gba.h"
 #include "link_port.h"
@@ -79,6 +80,9 @@ static struct LinkPort linkPort;
 static struct GBALinkSIO linkGba;
 static struct GBLinkSIO linkGb;
 static bool linkAttached = false;
+/* EXPERIMENT: the private direct link instead of the bus (link_direct_gb.h). */
+static struct GBDirectSIO directGb;
+static bool directAttached = false;
 /* The last video frame that finished: with the cable attached, retro_run
  * ends by emulated time, not on a vblank. */
 static mColor* linkVideo = NULL;
@@ -637,7 +641,9 @@ void retro_run(void) {
 		}
 	}
 
-	if (linkAttached) {
+	if (directAttached) {
+		GBDirectSIORunFrame(&directGb, core);
+	} else if (linkAttached) {
 		LinkPortRunFrame(&linkPort, core);
 	} else {
 		core->runFrame(core);
@@ -711,6 +717,18 @@ static void _linkAttach(void) {
 		if (gb->model & GB_MODEL_SGB) {
 			return;
 		}
+		if (GBDirectSIOAttach(&directGb, environCallback, core->timing, core->frameCycles(core),
+		                      (gb->model & GB_MODEL_CGB) != 0)) {
+			GBSIOSetDriver(&gb->sio, &directGb.d);
+			directAttached = true;
+			linkAttached = true;
+		}
+	}
+	if (!linkAttached && core->platform(core) == mPLATFORM_GB) {
+		struct GB* gb = core->board;
+		if (gb->model & GB_MODEL_SGB) {
+			return;
+		}
 		if (!LinkPortGetInterface(environCallback, &linkInterface, linkPortsGb)) {
 			return;
 		}
@@ -748,7 +766,11 @@ static void _linkDetach(void) {
 		GBSIOSetDriver(&((struct GB*) core->board)->sio, NULL);
 	}
 #endif
-	LinkPortDetach(&linkPort);
+	if (directAttached) {
+		directAttached = false;
+	} else {
+		LinkPortDetach(&linkPort);
+	}
 	free(linkVideo);
 	linkVideo = NULL;
 	linkAttached = false;
@@ -943,7 +965,9 @@ static void _setupMaps(struct mCore* core) {
 
 void retro_reset(void) {
 	core->reset(core);
-	if (linkAttached) {
+	if (directAttached) {
+		GBDirectSIOReanchor(&directGb);
+	} else if (linkAttached) {
 		LinkPortReanchor(&linkPort);
 	}
 	mRumbleIntegratorReset(&rumble);
@@ -1152,7 +1176,9 @@ bool retro_unserialize(const void* data, size_t size) {
 	struct VFile* vfm = VFileFromConstMemory(data, size);
 	bool success = mCoreLoadStateNamed(core, vfm, SAVESTATE_RTC);
 	vfm->close(vfm);
-	if (linkAttached) {
+	if (directAttached) {
+		GBDirectSIOReanchor(&directGb);
+	} else if (linkAttached) {
 		LinkPortReanchor(&linkPort);
 	}
 	return success;
