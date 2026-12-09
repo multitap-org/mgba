@@ -1032,7 +1032,12 @@ endif()
 
 if(BUILD_LIBRETRO)
 	file(GLOB RETRO_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/libretro/*.c)
-	add_library(${BINARY_NAME}_libretro SHARED ${CORE_SRC} ${RETRO_SRC} ${CORE_VFS_SRC})
+	# MINIMAL_CORE=2 has no VDir, but on Windows CORE_SRC takes OS_SRC, a glob
+	# of src/platform/windows that also catches vfs-w32.c (VDir). The POSIX
+	# directory code, vfs-dirent.c, stays out of CORE_SRC the same way.
+	set(RETRO_CORE_SRC ${CORE_SRC})
+	list(FILTER RETRO_CORE_SRC EXCLUDE REGEX "/vfs-w32\\.c$")
+	add_library(${BINARY_NAME}_libretro SHARED ${RETRO_CORE_SRC} ${RETRO_SRC} ${CORE_VFS_SRC})
 	add_dependencies(${BINARY_NAME}_libretro ${BINARY_NAME}-version-info)
 	set_target_properties(${BINARY_NAME}_libretro PROPERTIES PREFIX "" COMPILE_DEFINITIONS "__LIBRETRO__;COLOR_16_BIT;COLOR_5_6_5;DISABLE_THREADING;MGBA_STANDALONE;${OS_DEFINES};${FUNCTION_DEFINES};ENABLE_VFS;MINIMAL_CORE=2")
 	target_link_libraries(${BINARY_NAME}_libretro ${OS_LIB})
