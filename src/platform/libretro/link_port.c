@@ -131,11 +131,16 @@ static void _advance(struct LinkPort* port, uint64_t local, bool frameEndPublish
 	port->grant = port->iface->advance(port->handle, local, port->promise, request, &wake);
 	if (wake & RETRO_LINK_WAKE_DETACHED) {
 		/* Released: the session is shutting down or loading a state. Run
-		 * freely to the frame's end. */
-		port->index = -1;
-		port->count = 0;
-		port->protocol.membership(port->protocol.context);
-	} else if (wake & RETRO_LINK_WAKE_TOPOLOGY) {
+		 * freely to the frame's end, and read the membership again once the
+		 * release is over (a release is not a pulled cable). */
+		if (!port->released) {
+			port->released = true;
+			port->index = -1;
+			port->count = 0;
+			port->protocol.membership(port->protocol.context);
+		}
+	} else if (port->released || (wake & RETRO_LINK_WAKE_TOPOLOGY)) {
+		port->released = false;
 		_readMembership(port);
 	}
 	_receiveAll(port);

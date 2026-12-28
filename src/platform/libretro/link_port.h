@@ -86,6 +86,10 @@ struct LinkPort {
 
 	int index;
 	unsigned count;
+	/* Released (RETRO_LINK_WAKE_DETACHED): the release ends with a session
+	 * state's load and reports nothing more, so the membership is read again
+	 * at the first advance that returns without it. */
+	bool released;
 
 	struct LinkPortMessage pending[LINK_PORT_MAX_PENDING];
 	unsigned pendingCount;
