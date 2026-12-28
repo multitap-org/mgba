@@ -95,6 +95,10 @@ struct GBALinkSIO {
 void GBALinkSIOCreate(struct GBALinkSIO* sio, struct LinkPort* port);
 /* The LinkPortProtocol hooks this driver gives the port. */
 void GBALinkSIOProtocol(struct GBALinkSIO* sio, struct LinkPortProtocol* protocol);
+/* A savestate was loaded: GBAIODeserialize restores the SIO mode without
+ * telling the driver (01's lockstep fix), so the driver takes it from the
+ * machine here. */
+void GBALinkSIOStateLoaded(struct GBALinkSIO* sio, enum GBASIOMode mode);
 
 CXX_GUARD_END
 

@@ -1188,6 +1188,11 @@ bool retro_unserialize(const void* data, size_t size) {
 		GBDirectSIOReanchor(&directGb);
 	} else if (linkAttached) {
 		LinkPortReanchor(&linkPort);
+#ifdef M_CORE_GBA
+		if (core->platform(core) == mPLATFORM_GBA) {
+			GBALinkSIOStateLoaded(&linkGba, ((struct GBA*) core->board)->sio.mode);
+		}
+#endif
 	}
 	return success;
 }

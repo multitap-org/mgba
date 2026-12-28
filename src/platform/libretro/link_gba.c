@@ -672,6 +672,18 @@ static uint32_t _finishNormal32(struct GBASIODriver* driver) {
 	return data;
 }
 
+void GBALinkSIOStateLoaded(struct GBALinkSIO* sio, enum GBASIOMode mode) {
+	/* The mode the state left: unchanged, a rewind or run-ahead load keeps
+	 * the transfer as it was; changed, as if the game had just set it (the
+	 * peers hear it, a transfer starts over). Either way a multiplayer game
+	 * loaded alone asks for the cable. */
+	if (sio->mode != mode) {
+		_setMode(&sio->d, mode);
+	} else {
+		_multiAlone(sio);
+	}
+}
+
 void GBALinkSIOCreate(struct GBALinkSIO* sio, struct LinkPort* port) {
 	memset(sio, 0, sizeof(*sio));
 	sio->d.init = _init;
