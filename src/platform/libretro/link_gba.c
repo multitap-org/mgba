@@ -465,6 +465,16 @@ static void _reset(struct GBASIODriver* driver) {
 	sio->announceLines = true;
 }
 
+/* A multiplayer game alone on the cable: it switches to MULTI and rewrites
+ * SIOCNT while it looks for the others, but never writes the start bit
+ * (Four Swords: only SIOCNT reads after that). The frontend may offer more
+ * consoles (EXT_LINK_WANTED). */
+static void _multiAlone(struct GBALinkSIO* sio) {
+	if (sio->mode == GBA_SIO_MULTI && !_onBus(sio)) {
+		LinkPortWanted(sio->port);
+	}
+}
+
 static void _setMode(struct GBASIODriver* driver, enum GBASIOMode mode) {
 	struct GBALinkSIO* sio = (struct GBALinkSIO*) driver;
 	sio->mode = mode;
@@ -473,6 +483,7 @@ static void _setMode(struct GBASIODriver* driver, enum GBASIOMode mode) {
 	sio->announceMode = true;
 	_updateReady(sio);
 	_announce(sio);
+	_multiAlone(sio);
 }
 
 static bool _handlesMode(struct GBASIODriver* driver, enum GBASIOMode mode) {
@@ -501,6 +512,7 @@ static uint16_t _writeSIOCNT(struct GBASIODriver* driver, uint16_t value) {
 	if (_normalMode(sio) && !_onBus(sio)) {
 		value = GBASIONormalFillSi(value);
 	}
+	_multiAlone(sio);
 	_sendArmedWord(sio, value);
 	return value;
 }
