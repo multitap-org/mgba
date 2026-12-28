@@ -680,6 +680,17 @@ static uint64_t _linkSpan(void) {
 	return (uint64_t) core->frameCycles(core) * (uint64_t) core->timingFrequency(core) / (uint64_t) core->frequency(core);
 }
 
+/* The core option mgba_link_mode: the Game Boy's direct link (the default)
+ * or the link bus. Read at load; every console of a session reads the same
+ * options. */
+static bool _linkModeDirect(void) {
+	struct retro_variable var = { .key = "mgba_link_mode", .value = NULL };
+	if (environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+		return strcmp(var.value, "bus") != 0;
+	}
+	return true;
+}
+
 /* At load, once the console is reset: a frontend that hosts a link bus gets
  * the console's serial port on it. */
 static void _linkAttach(void) {
@@ -708,7 +719,8 @@ static void _linkAttach(void) {
 		if (gb->model & GB_MODEL_SGB) {
 			return;
 		}
-		if (GBDirectSIOAttach(&directGb, environCallback, core->timing, _linkSpan(),
+		if (_linkModeDirect() &&
+		    GBDirectSIOAttach(&directGb, environCallback, core->timing, _linkSpan(),
 		                      (gb->model & GB_MODEL_CGB) != 0)) {
 			GBSIOSetDriver(&gb->sio, &directGb.d);
 			directAttached = true;

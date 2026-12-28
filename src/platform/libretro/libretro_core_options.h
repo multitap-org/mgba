@@ -267,6 +267,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "OFF"
    },
    {
+      "mgba_link_mode",
+      "Game Boy Link Mode (Experimental)",
+      NULL,
+      "How the link cable joins Game Boy and Game Boy Color consoles when the frontend runs several of them. Direct takes turns between the consoles on one thread and is faster. Link Bus uses the same cable as the Game Boy Advance. Every console needs the same mode. A change takes effect when the game loads again.",
+      NULL,
+      "input",
+      {
+         { "direct", "Direct" },
+         { "bus",    "Link Bus" },
+         { NULL, NULL },
+      },
+      "direct"
+   },
+   {
       "mgba_idle_optimization",
       "Idle Loop Removal",
       NULL,
