@@ -21,8 +21,21 @@ static uint64_t _max(uint64_t a, uint64_t b) {
 	return a > b ? a : b;
 }
 
+/* The frontend's environment callback, for LinkPortWanted (one core per
+ * console: a frontend running several loads a copy of the core for each). */
+static retro_environment_t _environment;
+static const char* _wantedProtocol;
+
+void LinkPortWanted(const struct LinkPort* port) {
+	if (port->handle && _environment) {
+		_environment(RETRO_ENVIRONMENT_EXT_LINK_WANTED, (void*) _wantedProtocol);
+	}
+}
+
 bool LinkPortGetInterface(retro_environment_t environment, struct retro_link_interface* iface,
                           const struct retro_link_port_info* const* ports) {
+	_environment = environment;
+	_wantedProtocol = ports && ports[0] ? ports[0]->protocol_id : NULL;
 	memset(iface, 0, sizeof(*iface));
 	iface->interface_version = RETRO_LINK_INTERFACE_VERSION;
 	iface->ports = ports;

@@ -236,6 +236,11 @@ static uint8_t _writeSC(struct GBSIODriver* driver, uint8_t value) {
 	struct GBLinkSIO* sio = (struct GBLinkSIO*) driver;
 	struct GB* gb = _gb(sio);
 	uint8_t sb = gb->memory.io[GB_REG_SB];
+	if (GBRegisterSCIsEnable(value) && GBRegisterSCIsShiftClock(value) && !LinkPortOnBus(sio->port)) {
+		/* The game clocks a byte and nobody is on the cable: the frontend
+		 * may offer more consoles (EXT_LINK_WANTED). */
+		LinkPortWanted(sio->port);
+	}
 	if (GBRegisterSCIsEnable(value) && GBRegisterSCIsShiftClock(value) && LinkPortOnBus(sio->port) &&
 	    LinkPortCanSend(sio->port)) {
 		/* This console clocks a transfer: mGBA has scheduled its bits, and

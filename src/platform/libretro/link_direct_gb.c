@@ -30,6 +30,11 @@
 #define DIRECT_BOUND_FAST 192
 #define DIRECT_IN_USE_HOLD 1048576
 
+/* Multitap's RETRO_ENVIRONMENT_EXT_LINK_WANTED (link_port.h has it too). */
+#ifndef RETRO_ENVIRONMENT_EXT_LINK_WANTED
+#define RETRO_ENVIRONMENT_EXT_LINK_WANTED (RETRO_ENVIRONMENT_PRIVATE | 0x4D08)
+#endif
+
 static struct GB* _gb(struct GBDirectSIO* sio) {
 	return sio->d.p->p;
 }
@@ -263,6 +268,10 @@ static uint8_t _writeSC(struct GBSIODriver* driver, uint8_t value) {
 		sio->numberSynced = true;
 		_send(sio, DIRECT_CLOCK, sb, flags, taken, sio->transferNumber);
 		driver->p->pendingSB = taken;
+	} else if (GBRegisterSCIsEnable(value) && GBRegisterSCIsShiftClock(value) && sio->inFrame) {
+		/* The game clocks a byte and nobody is on the cable: the frontend
+		 * may offer more consoles. */
+		sio->environCb(RETRO_ENVIRONMENT_EXT_LINK_WANTED, (void*) "gb-sio");
 	}
 	_publishState(sio, sb, value);
 	return value;
@@ -279,6 +288,7 @@ bool GBDirectSIOAttach(struct GBDirectSIO* sio, retro_environment_t environCb, s
 	sio->d.deinit = _deinit;
 	sio->d.writeSB = _writeSB;
 	sio->d.writeSC = _writeSC;
+	sio->environCb = environCb;
 	sio->timing = timing;
 	sio->span = span;
 	sio->cgb = cgb;

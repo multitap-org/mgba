@@ -96,6 +96,14 @@ struct LinkPort {
 };
 
 /* retro_init: asks the frontend for the interface. False: no link bus. */
+/* Multitap's RETRO_ENVIRONMENT_EXT_LINK_WANTED (libretro_extensions.h in
+ * Multitap's host-libretro; PRIVATE, so other frontends answer false): the
+ * game started a transfer on its own clock and no peer is on the cable. The
+ * frontend may offer to plug more consoles in. Called each time; it keeps
+ * no state here. */
+#define RETRO_ENVIRONMENT_EXT_LINK_WANTED (RETRO_ENVIRONMENT_PRIVATE | 0x4D08)
+void LinkPortWanted(const struct LinkPort* port);
+
 bool LinkPortGetInterface(retro_environment_t environment, struct retro_link_interface* iface,
                           const struct retro_link_port_info* const* ports);
 

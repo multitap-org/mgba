@@ -56,6 +56,7 @@ struct mCore;
 struct GBDirectSIO {
 	struct GBSIODriver d;
 	struct retro_ext_direct_link ext;
+	retro_environment_t environCb; /* for EXT_LINK_WANTED */
 	struct mTiming* timing;
 	struct mTimingEvent event;
 	uint64_t now;

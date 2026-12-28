@@ -526,6 +526,12 @@ static bool _start(struct GBASIODriver* driver) {
 	uint32_t mask;
 	uint32_t number;
 	unsigned i;
+	if (_carried(sio->mode) && !_onBus(sio) &&
+	    (sio->mode == GBA_SIO_MULTI || GBASIONormalGetSc(driver->p->siocnt))) {
+		/* The game clocks a transfer and nobody is on the cable: the
+		 * frontend may offer more consoles (EXT_LINK_WANTED). */
+		LinkPortWanted(sio->port);
+	}
 	if (!_carried(sio->mode) || !_onBus(sio) || !LinkPortCanSend(sio->port)) {
 		/* mGBA times it and the game reads an unanswered cable. */
 		return true;
