@@ -437,7 +437,7 @@ void retro_get_system_info(struct retro_system_info* info) {
 	info->valid_extensions = "gba";
 #endif
 	info->library_version = projectVersion;
-	info->library_name = projectName;
+	info->library_name = "mGBA Link";
 	info->block_extract = false;
 }
 
